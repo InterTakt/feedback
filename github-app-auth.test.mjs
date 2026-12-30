@@ -21,7 +21,7 @@ test('JWT signed with exact RSA PKCS1 or PKCS8 key, bounded lifetime',async()=>{
 })
 test('installation identity, repository and permission scope verified; no personal token fallback',async()=>{
  let calls=0
- const fetcher=async(url,o)=>{calls++;assert.equal(o.redirect,'error');check(o.headers.Authorization.slice(7))
+ const fetcher=async(url,o)=>{calls++;assert.equal(o.redirect,'manual');check(o.headers.Authorization.slice(7))
  if(o.method==='GET'){assert.equal(url,'https://api.github.com/repos/InterTakt/feedback/installation');return new Response(JSON.stringify(goodIns))}
  assert.equal(url,'https://api.github.com/app/installations/88/access_tokens');assert.deepEqual(JSON.parse(o.body),{repositories:['feedback'],permissions:{issues:'write'}})
  return new Response(JSON.stringify(goodToken),{status:201})}
@@ -43,4 +43,9 @@ test('default runtime fetch retains global receiver and diagnostics distinguish 
   await assert.rejects(()=>mintInstallationToken(env('pkcs1'),async()=>{throw Error('SECRET')},now),/bot-installation-request/)
   await assert.rejects(()=>mintInstallationToken(env('pkcs1'),async()=>new Response('invalid'),now),/bot-installation-response/)
  }finally{globalThis.fetch=original}
+})
+test('redirect responses are rejected without following or forwarding credentials',async()=>{
+ let calls=0
+ await assert.rejects(()=>mintInstallationToken(env('pkcs1'),async(_u,o)=>{calls++;assert.equal(o.redirect,'manual');return new Response(null,{status:302,headers:{Location:'https://example.invalid/'}})},now),/bot-installation-http-302/)
+ assert.equal(calls,1)
 })

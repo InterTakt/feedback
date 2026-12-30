@@ -28,11 +28,11 @@ export async function makeAppJwt(env,now=Date.now()){
 const headers=jwt=>({Accept:'application/vnd.github+json',Authorization:'Bearer '+jwt,'X-GitHub-Api-Version':'2022-11-28','User-Agent':'InterTakt-Public-Feedback-Relay'})
 export async function mintInstallationToken(env,fetcher=(...args)=>globalThis.fetch(...args),now=Date.now()){
  let jwt;try{jwt=await makeAppJwt(env,now)}catch{throw Error('bot-key-invalid')}
- let r;try{r=await fetcher(API+'/repos/'+REPO+'/installation',{method:'GET',redirect:'error',headers:headers(jwt),signal:AbortSignal.timeout(6000)})}catch{throw Error('bot-installation-request')}
+ let r;try{r=await fetcher(API+'/repos/'+REPO+'/installation',{method:'GET',redirect:'manual',headers:headers(jwt),signal:AbortSignal.timeout(6000)})}catch{throw Error('bot-installation-request')}
  if(r.status!==200){await r.body?.cancel();throw Error('bot-installation-http-'+r.status)}
  let ins;try{ins=await boundedJson(r,128*1024)}catch{throw Error('bot-installation-response')}
  if(!Number.isSafeInteger(ins.id)||ins.id<=0||String(ins.app_id)!==env.GITHUB_APP_ID||ins.target_type!=='Organization'||ins.account?.login?.toLowerCase()!=='intertakt'||ins.repository_selection!=='selected'||typeof ins.app_slug!=='string'||!/^intertakt-feedback(?:-[a-z0-9-]+)?$/.test(ins.app_slug))throw Error('bot-installation-scope')
- let res;try{res=await fetcher(API+'/app/installations/'+ins.id+'/access_tokens',{method:'POST',redirect:'error',headers:{...headers(jwt),'Content-Type':'application/json'},body:JSON.stringify({repositories:['feedback'],permissions:{issues:'write'}}),signal:AbortSignal.timeout(6000)})}catch{throw Error('bot-token-request')}
+ let res;try{res=await fetcher(API+'/app/installations/'+ins.id+'/access_tokens',{method:'POST',redirect:'manual',headers:{...headers(jwt),'Content-Type':'application/json'},body:JSON.stringify({repositories:['feedback'],permissions:{issues:'write'}}),signal:AbortSignal.timeout(6000)})}catch{throw Error('bot-token-request')}
  if(res.status!==201){await res.body?.cancel();throw Error('bot-token-http-'+res.status)}
  let t;try{t=await boundedJson(res,128*1024)}catch{throw Error('bot-token-response')}
  const expiry=Date.parse(t.expires_at)

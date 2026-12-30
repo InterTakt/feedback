@@ -17,7 +17,7 @@ function fixture(mode='ok'){
   transaction(fn){const next=last.then(()=>fn(storage));last=next.catch(()=>{});return next}
  }
  const fetcher=async(url,o)=>{
-  assert.equal(o.redirect,'error');assert.equal(o.headers.Authorization,'Bearer private-test-only')
+  assert.equal(o.redirect,'manual');assert.equal(o.headers.Authorization,'Bearer private-test-only')
   if(o.method==='GET'){
    gets++;assert.equal(url,'https://api.github.com/repos/InterTakt/feedback')
    return new Response(JSON.stringify({private:mode==='private',visibility:mode==='private'?'private':'public',has_issues:true,full_name:'InterTakt/feedback'}))
@@ -59,4 +59,4 @@ test('reject invalid, unconsented, oversized, malformed headers, disabled, GET',
 
 test('safe preflight diagnostics, never raw errors and no issue POST',async()=>{for(const [mode,diagnostic] of [['auth-error','bot-installation-http-404'],['unknown-auth-error','bot-connection']]){const f=fixture(mode),p=draft();for(let i=0;i<2;i++){const r=await f.invoke(p);assert.equal(r.status,503);assert.deepEqual(await r.json(),{ok:false,code:'unavailable',diagnostic})}assert.equal(f.status().posts,0);assert.equal(f.status().gets,0);assert.ok(!JSON.stringify(f.status().state).includes('SECRET-MUST-NOT-LEAK'))}})
 
-test('only exact one-time setup report closes by bot; normal reports never close',async()=>{const f=fixture('test-close'),p={schema:1,submissionId:'84bf8fbb-0665-45c6-b59d-f5da74a45328',consent:true,category:'bug',title:'[Einrichtungstest] Feedback-Bot',description:'Rein technischer Einrichtungstest; keine echten Spielerdaten.'};assert.equal((await f.invoke({...p,submissionId:randomUUID()})).status,201);assert.equal(f.status().patches,0);const g=fixture('test-close');assert.equal((await g.invoke(p)).status,201);assert.equal(g.status().patches,1);assert.equal((await g.invoke(p)).status,201);assert.equal(g.status().patches,1)})
+test('only exact one-time setup report closes by bot; normal reports never close',async()=>{const f=fixture('test-close'),p={schema:1,submissionId:'50f4818d-2156-4159-b641-80e76590f62a',consent:true,category:'bug',title:'[Einrichtungstest] Feedback-Bot',description:'Rein technischer Einrichtungstest; keine echten Spielerdaten.'};assert.equal((await f.invoke({...p,submissionId:randomUUID()})).status,201);assert.equal(f.status().patches,0);const g=fixture('test-close');assert.equal((await g.invoke(p)).status,201);assert.equal(g.status().patches,1);assert.equal((await g.invoke(p)).status,201);assert.equal(g.status().patches,1)})

@@ -77,19 +77,19 @@ export class FeedbackGate{
   let result={state:'unknown'},stage='bot'
   try{
    const bot=await this.bot()
-   stage='repository';const metaRes=await this.fetcher(REPO.slice(0,-7),{method:'GET',redirect:'error',headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+bot.token,'X-GitHub-Api-Version':'2022-11-28','User-Agent':'InterTakt-Public-Feedback-Relay'},signal:AbortSignal.timeout(6000)})
+   stage='repository';const metaRes=await this.fetcher(REPO.slice(0,-7),{method:'GET',redirect:'manual',headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+bot.token,'X-GitHub-Api-Version':'2022-11-28','User-Agent':'InterTakt-Public-Feedback-Relay'},signal:AbortSignal.timeout(6000)})
    const meta=metaRes.status===200?await boundedJson(metaRes,128*1024):null
    if(metaRes.status!==200)await metaRes.body?.cancel()
    // The chosen public visibility must be verified before sending.
    if(!meta||meta.private!==false||meta.visibility!=='public'||typeof meta.full_name!=='string'||meta.full_name.toLowerCase()!=='intertakt/feedback'||meta.has_issues!==true)throw Error('public repository not confirmed')
-   stage='submit';const r=await this.fetcher(REPO,{method:'POST',redirect:'error',headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+bot.token,'X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json','User-Agent':'InterTakt-Public-Feedback-Relay'},body:JSON.stringify(issueFields(payload)),signal:AbortSignal.timeout(10000)})
+   stage='submit';const r=await this.fetcher(REPO,{method:'POST',redirect:'manual',headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+bot.token,'X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json','User-Agent':'InterTakt-Public-Feedback-Relay'},body:JSON.stringify(issueFields(payload)),signal:AbortSignal.timeout(10000)})
    if(r.status===201){
     // GitHub issue response includes private metadata; only number used.
     const z=await boundedJson(r,128*1024)
     if(Number.isSafeInteger(z.number)&&z.number>0&&z.number<=999999999&&z.user?.type==='Bot'&&z.user?.login?.toLowerCase()===bot.actor.toLowerCase()){
      // Single authorized installation test only; never closes any other report.
-     if(payload.submissionId==='84bf8fbb-0665-45c6-b59d-f5da74a45328'&&payload.category==='bug'&&payload.title==='[Einrichtungstest] Feedback-Bot'&&payload.description==='Rein technischer Einrichtungstest; keine echten Spielerdaten.'&&!payload.technical){
-      const closed=await this.fetcher(REPO+'/'+z.number,{method:'PATCH',redirect:'error',headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+bot.token,'X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json','User-Agent':'InterTakt-Public-Feedback-Relay'},body:JSON.stringify({state:'closed',state_reason:'completed'}),signal:AbortSignal.timeout(10000)})
+     if(payload.submissionId==='50f4818d-2156-4159-b641-80e76590f62a'&&payload.category==='bug'&&payload.title==='[Einrichtungstest] Feedback-Bot'&&payload.description==='Rein technischer Einrichtungstest; keine echten Spielerdaten.'&&!payload.technical){
+      const closed=await this.fetcher(REPO+'/'+z.number,{method:'PATCH',redirect:'manual',headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+bot.token,'X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json','User-Agent':'InterTakt-Public-Feedback-Relay'},body:JSON.stringify({state:'closed',state_reason:'completed'}),signal:AbortSignal.timeout(10000)})
       if(closed.status!==200){await closed.body?.cancel();throw Error('test close not confirmed')}
       const check=await boundedJson(closed,128*1024);if(check.number!==z.number||check.state!=='closed'||check.closed_by?.login?.toLowerCase()!==bot.actor.toLowerCase())throw Error('test close not confirmed')
      }
