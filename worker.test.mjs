@@ -29,7 +29,7 @@ function fixture(mode='ok'){
   if(mode==='pending')await new Promise(r=>release=r)
   return new Response(JSON.stringify({number:posts,user:{type:'Bot',login:'intertakt-feedback[bot]'},html_url:'private url',secret:'must not leak'}),{status:201})
  }
- const gate=new FeedbackGate({storage},env,{now:()=>t,fetch:fetcher,mint:async()=>({token:'private-test-only',expires:now+60*60000,actor:'intertakt-feedback[bot]'})})
+ const gate=new FeedbackGate({storage},env,{now:()=>t,fetch:fetcher,mint:async()=>{if(mode==='auth-error')throw Error('bot-installation-http-404');if(mode==='unknown-auth-error')throw Error('SECRET-MUST-NOT-LEAK');return {token:'private-test-only',expires:now+60*60000,actor:'intertakt-feedback[bot]'}}})
  const binding={idFromName(x){assert.equal(x,'public-feedback-v1');return x},get(){return{fetch:(url,o)=>gate.fetch(new Request(url,o))}}}
  const invoke=(p,ip='192.0.2.1',headers={})=>ingress(new Request('https://worker.invalid/v1/report',{method:'POST',headers:{'Content-Type':'application/json','CF-Connecting-IP':ip,...headers},body:JSON.stringify(p)}),{...env,GATE:binding},t)
  return {invoke,gate,storage,status:()=>({posts,gets,state,alarm}),setTime:x=>{t=x},release:()=>release?.()}
@@ -41,7 +41,7 @@ test('public scoped API and duplicate request id, report details not returned or
  const stored=JSON.stringify(f.status().state);for(const x of ['192.0.2.1','Test @team','private-test-only','private url'])assert.ok(!stored.includes(x))
  r=await f.invoke({...p,description:'changed'});assert.equal(r.status,409);assert.equal(f.status().posts,1)
 })
-test('unexpected private repository fails closed, no upstream issue',async()=>{const f=fixture('private');const r=await f.invoke(draft());assert.equal(r.status,409);assert.equal(f.status().posts,0);assert.equal(f.status().gets,1)})
+test('unexpected private repository fails closed, no upstream issue',async()=>{const f=fixture('private');const r=await f.invoke(draft());assert.equal(r.status,503);assert.equal((await r.json()).diagnostic,'repository-not-confirmed');assert.equal(f.status().posts,0);assert.equal(f.status().gets,1)})
 test('timeout pending/unknown prevents any repeat upstream create',async()=>{const f=fixture('timeout'),p=draft();assert.equal((await f.invoke(p)).status,409);assert.equal((await f.invoke(p)).status,409);assert.equal(f.status().posts,1)})
 test('simultaneous duplicate reserved before outbound POST',async()=>{const f=fixture('pending'),p=draft();let first=f.invoke(p);for(let i=0;i<100&&!f.status().posts;i++)await new Promise(r=>setTimeout(r,5));assert.equal(f.status().posts,1);assert.equal((await f.invoke(p)).status,409);f.release();assert.equal((await first).status,201);assert.equal(f.status().posts,1)})
 test('limits: per-IP bucket/day, global max, expiry',async()=>{
@@ -55,3 +55,5 @@ test('reject invalid, unconsented, oversized, malformed headers, disabled, GET',
  const f=fixture();assert.equal((await f.invoke({...draft(),consent:false})).status,400);assert.equal((await f.invoke({...draft(),extra:'x'})).status,400);assert.equal((await f.invoke(draft(undefined,'x'.repeat(13000)))).status,400);assert.equal((await f.invoke(draft(),'192.0.2.1',{'Content-Encoding':'gzip'})).status,415);assert.equal(f.status().posts,0)
  const r=await ingress(new Request('https://worker.invalid/v1/report'),env,now);assert.equal(r.status,405)
 })
+
+test('safe preflight diagnostics, never raw errors and no issue POST',async()=>{for(const [mode,diagnostic] of [['auth-error','bot-installation-http-404'],['unknown-auth-error','bot-connection']]){const f=fixture(mode),p=draft();for(let i=0;i<2;i++){const r=await f.invoke(p);assert.equal(r.status,503);assert.deepEqual(await r.json(),{ok:false,code:'unavailable',diagnostic})}assert.equal(f.status().posts,0);assert.equal(f.status().gets,0);assert.ok(!JSON.stringify(f.status().state).includes('SECRET-MUST-NOT-LEAK'))}})
