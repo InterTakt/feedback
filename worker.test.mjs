@@ -5,7 +5,7 @@ import {FeedbackGate,ingress} from './worker.mjs'
 if(!globalThis.crypto)globalThis.crypto=webcrypto
 const now=Date.UTC(2026,11,30,19,0),DAY=86400000
 const draft=(submissionId=randomUUID(),description='Test @team <person>')=>({schema:1,submissionId,consent:true,category:'bug',title:'Test @team https://example.invalid',description,technical:{version:'0.1.0-alpha.11',platform:'win32',arch:'x64'}})
-const env={FEEDBACK_ENABLED:'true',GITHUB_ISSUES_TOKEN:'private-test-only',IP_HASH_SECRET:'test-secret-'.repeat(4)}
+const env={FEEDBACK_ENABLED:'true',GITHUB_APP_ID:'123',GITHUB_APP_PRIVATE_KEY:'x'.repeat(600),IP_HASH_SECRET:'test-secret-'.repeat(4)}
 function fixture(mode='ok'){
  let state,alarm=null,last=Promise.resolve(),posts=0,gets=0,t=now,release=null
  const storage={
@@ -27,9 +27,9 @@ function fixture(mode='ok'){
   assert.ok(!JSON.stringify(b).includes('submissionId'));assert.ok(!JSON.stringify(b).includes('private-test-only'))
   if(mode==='timeout')throw Error('timeout')
   if(mode==='pending')await new Promise(r=>release=r)
-  return new Response(JSON.stringify({number:posts,html_url:'private url',secret:'must not leak'}),{status:201})
+  return new Response(JSON.stringify({number:posts,user:{type:'Bot',login:'intertakt-feedback[bot]'},html_url:'private url',secret:'must not leak'}),{status:201})
  }
- const gate=new FeedbackGate({storage},env,{now:()=>t,fetch:fetcher})
+ const gate=new FeedbackGate({storage},env,{now:()=>t,fetch:fetcher,mint:async()=>({token:'private-test-only',expires:now+60*60000,actor:'intertakt-feedback[bot]'})})
  const binding={idFromName(x){assert.equal(x,'public-feedback-v1');return x},get(){return{fetch:(url,o)=>gate.fetch(new Request(url,o))}}}
  const invoke=(p,ip='192.0.2.1',headers={})=>ingress(new Request('https://worker.invalid/v1/report',{method:'POST',headers:{'Content-Type':'application/json','CF-Connecting-IP':ip,...headers},body:JSON.stringify(p)}),{...env,GATE:binding},t)
  return {invoke,gate,storage,status:()=>({posts,gets,state,alarm}),setTime:x=>{t=x},release:()=>release?.()}

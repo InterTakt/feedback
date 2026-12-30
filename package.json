@@ -6,7 +6,7 @@
   "scripts": {
     "deploy": "wrangler deploy",
     "check": "wrangler deploy --dry-run --outdir .dry-run",
-    "test": "node --test worker.test.mjs"
+    "test": "node --test worker.test.mjs github-app-auth.test.mjs"
   },
   "devDependencies": {
     "wrangler": "4.177.0"
