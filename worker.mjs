@@ -5,7 +5,7 @@ const DAY=86400000,BUCKET=600000,KEEP=7*DAY
 const json=(status,body)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}})
 const err=(status,code)=>json(status,{ok:false,code})
 const good=n=>json(201,{ok:true,reference:'IT-'+n})
-const botDiagnostic=e=>typeof e?.message==='string'&&/^bot-(?:key-invalid|installation-(?:scope|http-[1-5][0-9]{2})|token-(?:scope|repository|http-[1-5][0-9]{2}))$/.test(e.message)?e.message:'bot-connection'
+const botDiagnostic=e=>typeof e?.message==='string'&&/^bot-(?:key-invalid|installation-(?:scope|request|response|http-[1-5][0-9]{2})|token-(?:scope|repository|request|response|http-[1-5][0-9]{2}))$/.test(e.message)?e.message:'bot-connection'
 const unavailable=code=>json(503,{ok:false,code:'unavailable',diagnostic:code})
 const enc=new TextEncoder()
 const hex=x=>[...new Uint8Array(x)].map(b=>b.toString(16).padStart(2,'0')).join('')
@@ -37,7 +37,7 @@ export default {fetch:(request,env)=>ingress(request,env)}
 // accepted requests/day. Only UUID, digest, status, reference, timestamps and
 // short-lived pseudonymous rate counters persisted, never report content.
 export class FeedbackGate{
- constructor(ctx,env,deps={}){this.ctx=ctx;this.env=env;this.now=deps.now??Date.now;this.fetcher=deps.fetch??globalThis.fetch;this.botToken=null;this.botPending=null;this.mint=deps.mint??mintInstallationToken}
+ constructor(ctx,env,deps={}){this.ctx=ctx;this.env=env;this.now=deps.now??Date.now;this.fetcher=deps.fetch??((...args)=>globalThis.fetch(...args));this.botToken=null;this.botPending=null;this.mint=deps.mint??mintInstallationToken}
  async bot(){
   if(this.botToken&&this.botToken.expires>this.now()+120000)return this.botToken
   if(!this.botPending)this.botPending=this.mint(this.env,this.fetcher,this.now()).then(t=>{this.botToken=t;return t}).finally(()=>{this.botPending=null})
@@ -86,7 +86,15 @@ export class FeedbackGate{
    if(r.status===201){
     // GitHub issue response includes private metadata; only number used.
     const z=await boundedJson(r,128*1024)
-    if(Number.isSafeInteger(z.number)&&z.number>0&&z.number<=999999999&&z.user?.type==='Bot'&&z.user?.login?.toLowerCase()===bot.actor.toLowerCase())result={state:'success',number:z.number}
+    if(Number.isSafeInteger(z.number)&&z.number>0&&z.number<=999999999&&z.user?.type==='Bot'&&z.user?.login?.toLowerCase()===bot.actor.toLowerCase()){
+     // Single authorized installation test only; never closes any other report.
+     if(payload.submissionId==='84bf8fbb-0665-45c6-b59d-f5da74a45328'&&payload.category==='bug'&&payload.title==='[Einrichtungstest] Feedback-Bot'&&payload.description==='Rein technischer Einrichtungstest; keine echten Spielerdaten.'&&!payload.technical){
+      const closed=await this.fetcher(REPO+'/'+z.number,{method:'PATCH',redirect:'error',headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+bot.token,'X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json','User-Agent':'InterTakt-Public-Feedback-Relay'},body:JSON.stringify({state:'closed',state_reason:'completed'}),signal:AbortSignal.timeout(10000)})
+      if(closed.status!==200){await closed.body?.cancel();throw Error('test close not confirmed')}
+      const check=await boundedJson(closed,128*1024);if(check.number!==z.number||check.state!=='closed'||check.closed_by?.login?.toLowerCase()!==bot.actor.toLowerCase())throw Error('test close not confirmed')
+     }
+     result={state:'success',number:z.number}
+    }
    }else{await r.body?.cancel();result={state:[400,401,403,404,410,422,429].includes(r.status)?'failed':'unknown'}}
   }catch(e){if(stage!=='submit')result={state:'failed',diagnostic:stage==='bot'?botDiagnostic(e):'repository-not-confirmed'}}
   try{

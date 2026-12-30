@@ -35,3 +35,12 @@ test('reject wrong owner, actor, app, broad repository selection and excessive t
   await assert.rejects(()=>mintInstallationToken(env('pkcs8'),async(_u,o)=>o.method==='GET'?new Response(JSON.stringify(goodIns)):new Response(JSON.stringify({...goodToken,...patch}),{status:201}),now))
  }
 })
+test('default runtime fetch retains global receiver and diagnostics distinguish request from response',async()=>{
+ const original=globalThis.fetch
+ try{
+  globalThis.fetch=async function(_url,o){assert.equal(this,globalThis);return o.method==='GET'?new Response(JSON.stringify(goodIns)):new Response(JSON.stringify(goodToken),{status:201})}
+  assert.equal((await mintInstallationToken(env('pkcs1'),undefined,now)).actor,'intertakt-feedback[bot]')
+  await assert.rejects(()=>mintInstallationToken(env('pkcs1'),async()=>{throw Error('SECRET')},now),/bot-installation-request/)
+  await assert.rejects(()=>mintInstallationToken(env('pkcs1'),async()=>new Response('invalid'),now),/bot-installation-response/)
+ }finally{globalThis.fetch=original}
+})

@@ -26,15 +26,16 @@ export async function makeAppJwt(env,now=Date.now()){
  return input+'.'+b64url(await crypto.subtle.sign('RSASSA-PKCS1-v1_5',key,enc.encode(input)))
 }
 const headers=jwt=>({Accept:'application/vnd.github+json',Authorization:'Bearer '+jwt,'X-GitHub-Api-Version':'2022-11-28','User-Agent':'InterTakt-Public-Feedback-Relay'})
-export async function mintInstallationToken(env,fetcher=globalThis.fetch,now=Date.now()){
+export async function mintInstallationToken(env,fetcher=(...args)=>globalThis.fetch(...args),now=Date.now()){
  let jwt;try{jwt=await makeAppJwt(env,now)}catch{throw Error('bot-key-invalid')}
- const r=await fetcher(API+'/repos/'+REPO+'/installation',{method:'GET',redirect:'error',headers:headers(jwt),signal:AbortSignal.timeout(6000)})
+ let r;try{r=await fetcher(API+'/repos/'+REPO+'/installation',{method:'GET',redirect:'error',headers:headers(jwt),signal:AbortSignal.timeout(6000)})}catch{throw Error('bot-installation-request')}
  if(r.status!==200){await r.body?.cancel();throw Error('bot-installation-http-'+r.status)}
- const ins=await boundedJson(r,128*1024)
+ let ins;try{ins=await boundedJson(r,128*1024)}catch{throw Error('bot-installation-response')}
  if(!Number.isSafeInteger(ins.id)||ins.id<=0||String(ins.app_id)!==env.GITHUB_APP_ID||ins.target_type!=='Organization'||ins.account?.login?.toLowerCase()!=='intertakt'||ins.repository_selection!=='selected'||typeof ins.app_slug!=='string'||!/^intertakt-feedback(?:-[a-z0-9-]+)?$/.test(ins.app_slug))throw Error('bot-installation-scope')
- const res=await fetcher(API+'/app/installations/'+ins.id+'/access_tokens',{method:'POST',redirect:'error',headers:{...headers(jwt),'Content-Type':'application/json'},body:JSON.stringify({repositories:['feedback'],permissions:{issues:'write'}}),signal:AbortSignal.timeout(6000)})
+ let res;try{res=await fetcher(API+'/app/installations/'+ins.id+'/access_tokens',{method:'POST',redirect:'error',headers:{...headers(jwt),'Content-Type':'application/json'},body:JSON.stringify({repositories:['feedback'],permissions:{issues:'write'}}),signal:AbortSignal.timeout(6000)})}catch{throw Error('bot-token-request')}
  if(res.status!==201){await res.body?.cancel();throw Error('bot-token-http-'+res.status)}
- const t=await boundedJson(res,128*1024),expiry=Date.parse(t.expires_at)
+ let t;try{t=await boundedJson(res,128*1024)}catch{throw Error('bot-token-response')}
+ const expiry=Date.parse(t.expires_at)
  if(typeof t.token!=='string'||t.token.length<20||t.token.length>4096||/\s/.test(t.token)||!Number.isFinite(expiry)||expiry<=now+120000||expiry>now+90*60000||t.permissions?.issues!=='write'||Object.entries(t.permissions).some(([p,v])=>p!=='issues'&&!(p==='metadata'&&v==='read'))||t.repository_selection!=='selected')throw Error('bot-token-scope')
  if(t.repositories!==undefined&&(!Array.isArray(t.repositories)||t.repositories.length!==1||t.repositories[0]?.full_name?.toLowerCase()!=='intertakt/feedback'))throw Error('bot-token-repository')
  return {token:t.token,expires:expiry,actor:ins.app_slug+'[bot]'}
