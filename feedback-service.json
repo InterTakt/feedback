@@ -1,4 +1,1 @@
-{
-  "version": 1,
-  "endpoint": null
-}
+{"version":1,"endpoint":"https://intertakt-feedback.intertakt.workers.dev/v1/report"}

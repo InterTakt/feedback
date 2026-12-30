@@ -87,12 +87,6 @@ export class FeedbackGate{
     // GitHub issue response includes private metadata; only number used.
     const z=await boundedJson(r,128*1024)
     if(Number.isSafeInteger(z.number)&&z.number>0&&z.number<=999999999&&z.user?.type==='Bot'&&z.user?.login?.toLowerCase()===bot.actor.toLowerCase()){
-     // Single authorized installation test only; never closes any other report.
-     if(payload.submissionId==='50f4818d-2156-4159-b641-80e76590f62a'&&payload.category==='bug'&&payload.title==='[Einrichtungstest] Feedback-Bot'&&payload.description==='Rein technischer Einrichtungstest; keine echten Spielerdaten.'&&!payload.technical){
-      const closed=await this.fetcher(REPO+'/'+z.number,{method:'PATCH',redirect:'manual',headers:{Accept:'application/vnd.github+json',Authorization:'Bearer '+bot.token,'X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json','User-Agent':'InterTakt-Public-Feedback-Relay'},body:JSON.stringify({state:'closed',state_reason:'completed'}),signal:AbortSignal.timeout(10000)})
-      if(closed.status!==200){await closed.body?.cancel();throw Error('test close not confirmed')}
-      const check=await boundedJson(closed,128*1024);if(check.number!==z.number||check.state!=='closed'||check.closed_by?.login?.toLowerCase()!==bot.actor.toLowerCase())throw Error('test close not confirmed')
-     }
      result={state:'success',number:z.number}
     }
    }else{await r.body?.cancel();result={state:[400,401,403,404,410,422,429].includes(r.status)?'failed':'unknown'}}

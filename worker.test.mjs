@@ -7,7 +7,7 @@ const now=Date.UTC(2026,11,30,19,0),DAY=86400000
 const draft=(submissionId=randomUUID(),description='Test @team <person>')=>({schema:1,submissionId,consent:true,category:'bug',title:'Test @team https://example.invalid',description,technical:{version:'0.1.0-alpha.11',platform:'win32',arch:'x64'}})
 const env={FEEDBACK_ENABLED:'true',GITHUB_APP_ID:'123',GITHUB_APP_PRIVATE_KEY:'x'.repeat(600),IP_HASH_SECRET:'test-secret-'.repeat(4)}
 function fixture(mode='ok'){
- let state,alarm=null,last=Promise.resolve(),posts=0,gets=0,patches=0,t=now,release=null
+ let state,alarm=null,last=Promise.resolve(),posts=0,gets=0,t=now,release=null
  const storage={
   async get(){return state?structuredClone(state):undefined},
   async put(_,x){state=structuredClone(x)},
@@ -22,9 +22,8 @@ function fixture(mode='ok'){
    gets++;assert.equal(url,'https://api.github.com/repos/InterTakt/feedback')
    return new Response(JSON.stringify({private:mode==='private',visibility:mode==='private'?'private':'public',has_issues:true,full_name:'InterTakt/feedback'}))
   }
-  if(o.method==='PATCH'){patches++;assert.equal(url,'https://api.github.com/repos/InterTakt/feedback/issues/1');assert.deepEqual(JSON.parse(o.body),{state:'closed',state_reason:'completed'});return new Response(JSON.stringify({number:1,state:'closed',closed_by:{login:'intertakt-feedback[bot]'}}),{status:200})}
   posts++;assert.equal(url,'https://api.github.com/repos/InterTakt/feedback/issues')
-  const b=JSON.parse(o.body);if(mode!=='test-close'){assert.ok(b.title.includes('＠team'));assert.ok(b.title.includes('：//'))};assert.ok(b.body.includes('    '))
+  const b=JSON.parse(o.body);assert.ok(b.title.includes('＠team'));assert.ok(b.title.includes('：//'));assert.ok(b.body.includes('    '))
   assert.ok(!JSON.stringify(b).includes('submissionId'));assert.ok(!JSON.stringify(b).includes('private-test-only'))
   if(mode==='timeout')throw Error('timeout')
   if(mode==='pending')await new Promise(r=>release=r)
@@ -33,7 +32,7 @@ function fixture(mode='ok'){
  const gate=new FeedbackGate({storage},env,{now:()=>t,fetch:fetcher,mint:async()=>{if(mode==='auth-error')throw Error('bot-installation-http-404');if(mode==='unknown-auth-error')throw Error('SECRET-MUST-NOT-LEAK');return {token:'private-test-only',expires:now+60*60000,actor:'intertakt-feedback[bot]'}}})
  const binding={idFromName(x){assert.equal(x,'public-feedback-v1');return x},get(){return{fetch:(url,o)=>gate.fetch(new Request(url,o))}}}
  const invoke=(p,ip='192.0.2.1',headers={})=>ingress(new Request('https://worker.invalid/v1/report',{method:'POST',headers:{'Content-Type':'application/json','CF-Connecting-IP':ip,...headers},body:JSON.stringify(p)}),{...env,GATE:binding},t)
- return {invoke,gate,storage,status:()=>({posts,gets,patches,state,alarm}),setTime:x=>{t=x},release:()=>release?.()}
+ return {invoke,gate,storage,status:()=>({posts,gets,state,alarm}),setTime:x=>{t=x},release:()=>release?.()}
 }
 test('public scoped API and duplicate request id, report details not returned or stored',async()=>{
  const f=fixture(),p=draft();let r=await f.invoke(p);assert.equal(r.status,201);assert.deepEqual(await r.json(),{ok:true,reference:'IT-1'})
@@ -58,5 +57,3 @@ test('reject invalid, unconsented, oversized, malformed headers, disabled, GET',
 })
 
 test('safe preflight diagnostics, never raw errors and no issue POST',async()=>{for(const [mode,diagnostic] of [['auth-error','bot-installation-http-404'],['unknown-auth-error','bot-connection']]){const f=fixture(mode),p=draft();for(let i=0;i<2;i++){const r=await f.invoke(p);assert.equal(r.status,503);assert.deepEqual(await r.json(),{ok:false,code:'unavailable',diagnostic})}assert.equal(f.status().posts,0);assert.equal(f.status().gets,0);assert.ok(!JSON.stringify(f.status().state).includes('SECRET-MUST-NOT-LEAK'))}})
-
-test('only exact one-time setup report closes by bot; normal reports never close',async()=>{const f=fixture('test-close'),p={schema:1,submissionId:'50f4818d-2156-4159-b641-80e76590f62a',consent:true,category:'bug',title:'[Einrichtungstest] Feedback-Bot',description:'Rein technischer Einrichtungstest; keine echten Spielerdaten.'};assert.equal((await f.invoke({...p,submissionId:randomUUID()})).status,201);assert.equal(f.status().patches,0);const g=fixture('test-close');assert.equal((await g.invoke(p)).status,201);assert.equal(g.status().patches,1);assert.equal((await g.invoke(p)).status,201);assert.equal(g.status().patches,1)})
